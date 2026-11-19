@@ -1,6 +1,7 @@
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { useEffect } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Avatar, Toasts, useToday } from './components/ui';
 import { getTheme } from './data/themes';
 import { syncReminders } from './lib/reminders';
@@ -100,12 +101,14 @@ export default function App() {
       </header>
 
       <main className="content" key={tab}>
+        <ErrorBoundary>
         {tab === 'today' && <Today />}
         {tab === 'chores' && <Chores />}
         {tab === 'love' && <Love />}
         {tab === 'growth' && <Growth />}
         {tab === 'rewards' && <Rewards />}
         {tab === 'settings' && <Settings />}
+        </ErrorBoundary>
       </main>
 
       <nav className="nav">

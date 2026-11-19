@@ -8,6 +8,8 @@ import { uid, useData, useStore } from '../store/store';
 import { useUI } from '../store/ui';
 import type { Chore, ChoreFreq } from '../store/types';
 
+const NO_DONE: Record<string, boolean> = {};
+
 const FREQS: [ChoreFreq, string][] = [
   ['daily', 'Every day'],
   ['weekdays', 'Weekdays'],
@@ -135,7 +137,7 @@ export function ChoreEditor({ chore, onClose }: { chore: Chore | null; onClose: 
 export function Chores() {
   const today = useToday();
   const chores = useData((d) => d.chores);
-  const doneMap = useData((d) => d.days[today]?.done ?? {});
+  const doneMap = useData((d) => d.days[today]?.done) ?? NO_DONE;
   const toggle = useStore((s) => s.toggleChore);
   const sub = useUI((s) => s.sub.chores) as 'today' | 'all' | 'cal';
   const setSub = useUI((s) => s.setSub);

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { BUILT_IN_LOVE, getUrg, XP } from '../data/catalog';
 import { rollSpecies } from '../data/pets';
@@ -475,4 +476,6 @@ export const useStore = create<Store>()(
   ),
 );
 
-export const useData = <T,>(sel: (d: AppData) => T) => useStore((s) => sel(s.data));
+// Shallow comparison: a selector that builds a new array/object with the same contents
+// must not count as a change (otherwise React re-renders forever).
+export const useData = <T,>(sel: (d: AppData) => T) => useStore(useShallow((s) => sel(s.data)));

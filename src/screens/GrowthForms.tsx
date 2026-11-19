@@ -92,7 +92,8 @@ export function FeedbackForm({ item, onClose }: { item: Feedback | null; onClose
 
 export function FeedbackDetail({ id, onClose, onEdit, onReflect }: { id: string; onClose: () => void; onEdit: () => void; onReflect: () => void }) {
   const item = useData((d) => d.growth.feedback.find((f) => f.id === id));
-  const journal = useData((d) => d.growth.journal.filter((j) => j.feedbackId === id && j.stars > 0));
+  const allJournal = useData((d) => d.growth.journal);
+  const journal = allJournal.filter((j) => j.feedbackId === id && j.stars > 0);
   const linked = useData((d) => d.growth.tasks.filter((t) => t.linkedFeedback === id).length);
   const logAgain = useStore((s) => s.logAgain);
   const [again, setAgain] = useState<string | null>(null);

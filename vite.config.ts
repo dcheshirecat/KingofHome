@@ -4,5 +4,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './', // relative asset paths so the bundle works inside the Android WebView
   plugins: [react()],
-  build: { chunkSizeWarningLimit: 2000 },
+  // Older Android System WebViews are Chromium-based; target a conservative version.
+  build: { chunkSizeWarningLimit: 2000, target: ['chrome80', 'es2020'] },
 });
