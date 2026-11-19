@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">King of Home</string>
+    <string name="title_activity_main">King of Home</string>
+    <string name="package_name">com.kingofhome.app</string>
+    <string name="custom_url_scheme">com.kingofhome.app</string>
+</resources>

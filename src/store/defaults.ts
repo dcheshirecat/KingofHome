@@ -1,0 +1,66 @@
+import { DEFAULT_REWARDS } from '../data/catalog';
+import type { AppData, Chore } from './types';
+
+const starterChores: Chore[] = [
+  { id: 'ch1', name: 'Wash Dishes', emoji: '🍽️', color: '#FF6B35', freq: 'odd', days: [], time: '19:00', onceDate: null, remind: true, xp: 10 },
+  { id: 'ch2', name: 'Take Out Trash', emoji: '🗑️', color: '#EF476F', freq: 'daily', days: [], time: '08:00', onceDate: null, remind: true, xp: 10 },
+  { id: 'ch3', name: 'Laundry', emoji: '👕', color: '#9B5DE5', freq: 'custom', days: [1], time: '10:00', onceDate: null, remind: true, xp: 10 },
+  { id: 'ch4', name: 'Vacuum', emoji: '🧹', color: '#118AB2', freq: 'weekends', days: [], time: '11:00', onceDate: null, remind: true, xp: 10 },
+];
+
+export function defaultData(): AppData {
+  return {
+    version: 1,
+    profile: {
+      name: '',
+      avatar: { style: 'lorelei', seed: Math.random().toString(36).slice(2, 8), backgroundColor: 'f2c14e', options: {} },
+      theme: 'royal',
+      ownedThemes: ['royal', 'sunny'],
+      onboarded: false,
+    },
+    progress: { xp: 0, crowns: 0, streak: 0, lastCheckIn: null, redeemCount: 0, eggLevel: 1, achievements: {} },
+    ledger: [],
+    days: {},
+    chores: starterChores,
+    love: { custom: [], disabled: [], pinned: [], schedule: [], periodDone: {}, history: [] },
+    growth: { feedback: [], moments: [], journal: [], tasks: [], promises: [], say: [], checkins: [] },
+    pets: { list: [], pending: [], companion: null },
+    rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
+    reminders: {
+      enabled: true,
+      checkIn: { on: true, time: '08:00' },
+      reflection: { on: true, time: '21:00' },
+      weekly: { on: true, weekday: 0, time: '19:00' },
+      chores: true,
+      love: true,
+      growth: true,
+    },
+  };
+}
+
+/** Fill in any keys missing from older or imported data. */
+export function withDefaults(raw: Partial<AppData> | null | undefined): AppData {
+  const d = defaultData();
+  if (!raw || typeof raw !== 'object') return d;
+  return {
+    ...d,
+    ...raw,
+    version: 1,
+    profile: { ...d.profile, ...raw.profile, avatar: { ...d.profile.avatar, ...raw.profile?.avatar } },
+    progress: { ...d.progress, ...raw.progress },
+    love: { ...d.love, ...raw.love },
+    growth: { ...d.growth, ...raw.growth },
+    pets: { ...d.pets, ...raw.pets, pending: Array.isArray(raw.pets?.pending) ? raw.pets!.pending : [] },
+    reminders: {
+      ...d.reminders,
+      ...raw.reminders,
+      checkIn: { ...d.reminders.checkIn, ...raw.reminders?.checkIn },
+      reflection: { ...d.reminders.reflection, ...raw.reminders?.reflection },
+      weekly: { ...d.reminders.weekly, ...raw.reminders?.weekly },
+    },
+    chores: raw.chores ?? d.chores,
+    rewards: raw.rewards ?? d.rewards,
+    ledger: raw.ledger ?? [],
+    days: raw.days ?? {},
+  };
+}

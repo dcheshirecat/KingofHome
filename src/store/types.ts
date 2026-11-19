@@ -1,0 +1,238 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// King of Home — persisted data model.
+// Everything lives in ONE document (AppData) so it can be backed up, restored,
+// and later synced as a unit.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type DateKey = string; // YYYY-MM-DD in local time
+
+// ── Chores (from Chore Champion) ────────────────────────────────────────────
+export type ChoreFreq =
+  | 'daily'
+  | 'weekdays'
+  | 'weekends'
+  | 'odd' // Sun · Tue · Thu · Sat
+  | 'even' // Mon · Wed · Fri
+  | 'custom' // specific weekdays
+  | 'once';
+
+export interface Chore {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  freq: ChoreFreq;
+  days: number[]; // 0=Sun … 6=Sat, used by 'custom'
+  time: string; // HH:MM, '' for no time
+  onceDate: DateKey | null;
+  remind: boolean;
+  xp: number;
+}
+
+// ── Acts of Love (from Good Partner) ────────────────────────────────────────
+export type LoveCat = 'service' | 'plan' | 'custom';
+export interface LoveTask {
+  id: string;
+  em: string;
+  title: string;
+  time: string; // free-text hint
+  pts: number;
+  cat: LoveCat;
+  color: string;
+  dot: string;
+}
+
+export type PinnedFreq = 'daily' | 'weekly' | 'monthly';
+export interface PinnedTask {
+  id: string;
+  em: string;
+  title: string;
+  time: string;
+  pts: number; // earns half of this
+  frequency: PinnedFreq;
+  remindAt: string; // HH:MM or ''
+}
+
+export interface ScheduleItem {
+  id: string;
+  em: string;
+  title: string;
+  timeFrom: string;
+  timeTo: string;
+  scheduleType: 'days' | 'date';
+  days: number[];
+  date: DateKey | null;
+  repeat: 'none' | 'weekly';
+}
+
+export interface TodayLoveSlot {
+  id: string;
+  startMin: number | null;
+  endMin: number | null;
+}
+
+// ── Growth (from Echo) ──────────────────────────────────────────────────────
+export interface Occurrence {
+  ts: number;
+  note: string;
+}
+export interface Feedback {
+  id: string;
+  text: string;
+  category: string;
+  occurrences: Occurrence[];
+  practiceReminder: boolean;
+  practiceTime: string;
+}
+export interface GoodMoment {
+  id: string;
+  text: string;
+  mood: string;
+  category: string | null;
+  ts: number;
+}
+export interface JournalEntry {
+  id: string;
+  feedbackId: string;
+  stars: number;
+  mood: string;
+  note: string;
+  date: DateKey;
+  ts: number;
+}
+export type Urgency = 'critical' | 'high' | 'medium' | 'low';
+export interface GrowthTask {
+  id: string;
+  text: string;
+  urgency: Urgency;
+  due: DateKey | '';
+  notif: boolean;
+  notifTime: string;
+  linkedFeedback: string | null;
+  done: boolean;
+  doneAt: number | null;
+  createdAt: number;
+}
+export interface Promise_ {
+  id: string;
+  text: string;
+  section: string;
+  createdAt: number;
+}
+export interface SayDraft {
+  id: string;
+  topic: string;
+  tone: 'calm' | 'loving' | 'direct';
+  draft: string;
+  linkedFeedback: string | null;
+  ts: number;
+}
+export interface CheckIn {
+  id: string;
+  date: DateKey;
+  answers: string[];
+  ts: number;
+}
+
+// ── Rewards, pets, avatar ───────────────────────────────────────────────────
+export interface Pet {
+  id: string;
+  speciesId: string;
+  name: string;
+  rarity: 1 | 2 | 3 | 4;
+  level: number; // player level when hatched
+  hatchedOn: DateKey;
+  accessory: string;
+  habitat: string;
+  hue: number;
+  bond: number; // grows as you complete things while it's your companion
+}
+
+export interface PendingHatch {
+  speciesId: string;
+  rarity: 1 | 2 | 3 | 4;
+  level: number;
+}
+
+export interface Reward {
+  id: string;
+  em: string;
+  title: string;
+  desc: string;
+  cost: number;
+}
+
+export interface AvatarConfig {
+  style: string;
+  seed: string;
+  backgroundColor: string;
+  options: Record<string, string>; // per-style variant picks
+}
+
+/** One XP/crown-earning event. Keys are unique per day (or per item) so an
+ *  action can be undone and its reward taken back exactly. */
+export interface LedgerEntry {
+  key: string;
+  date: DateKey;
+  xp: number;
+  label: string;
+  ts: number;
+}
+
+export interface ReminderSettings {
+  enabled: boolean;
+  checkIn: { on: boolean; time: string };
+  reflection: { on: boolean; time: string };
+  weekly: { on: boolean; weekday: number; time: string };
+  chores: boolean;
+  love: boolean;
+  growth: boolean;
+}
+
+export interface AppData {
+  version: 1;
+  profile: {
+    name: string;
+    avatar: AvatarConfig;
+    theme: string;
+    ownedThemes: string[];
+    onboarded: boolean;
+  };
+  progress: {
+    xp: number; // lifetime, drives level
+    crowns: number; // spendable
+    streak: number;
+    lastCheckIn: DateKey | null;
+    redeemCount: number;
+    eggLevel: number; // highest level that has already granted an egg
+    achievements: Record<string, number>; // id → unlocked ts
+  };
+  ledger: LedgerEntry[]; // recent awards (capped)
+  /** Per-day completion state: date → completion key → true. */
+  days: Record<DateKey, { checkedIn?: boolean; done: Record<string, boolean>; late: Record<string, boolean>; love: TodayLoveSlot[] }>;
+  chores: Chore[];
+  love: {
+    custom: LoveTask[];
+    disabled: string[];
+    pinned: PinnedTask[];
+    schedule: ScheduleItem[];
+    periodDone: Record<string, string>; // pinned id → week/month key
+    history: { id: string; date: DateKey }[];
+  };
+  growth: {
+    feedback: Feedback[];
+    moments: GoodMoment[];
+    journal: JournalEntry[];
+    tasks: GrowthTask[];
+    promises: Promise_[];
+    say: SayDraft[];
+    checkins: CheckIn[];
+  };
+  pets: {
+    list: Pet[];
+    pending: PendingHatch[]; // eggs waiting to hatch (one per level-up)
+    companion: string | null;
+  };
+  rewards: Reward[];
+  reminders: ReminderSettings;
+}
