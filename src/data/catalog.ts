@@ -98,6 +98,7 @@ export const XP = {
   say: 5,
   weeklyCheckIn: 25,
   promise: 3,
+  calendarTask: 10,
   achievement: 20, // crowns bonus when an achievement unlocks
 };
 

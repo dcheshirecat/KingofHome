@@ -4,11 +4,15 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import { DAY_NAMES } from '../data/catalog';
 import type { AppData } from '../store/types';
-import { parseKey, toMins } from './dates';
+import { addDays, dateKey, parseKey, toMins } from './dates';
+import { choresOn, eventDone, eventsOn } from './rules';
+
+const CHORE_HORIZON_DAYS = 21;
+const EVENT_HORIZON_DAYS = 60;
 
 export interface PlannedReminder {
   key: string; // stable identity, hashed into a numeric notification id
-  group: 'Daily' | 'Chores' | 'Acts of Love' | 'Growth';
+  group: 'Daily' | 'Chores' | 'Calendar' | 'Acts of Love' | 'Growth';
   title: string;
   body: string;
   /** Repeating: weekday 0–6 (undefined = every day). One-shot: `at`. */
@@ -42,21 +46,32 @@ export function planReminders(d: AppData, now = new Date()): PlannedReminder[] {
     out.push({ key: 'daily:weekly', group: 'Daily', title: '📋 Weekly check-in', body: 'How did you do with your promises this week?', ...hm(r.weekly.time), weekdays: [r.weekly.weekday], label: `${DAY_NAMES[r.weekly.weekday]}s · ${timeLabel(r.weekly.time)}` });
 
   if (r.chores) {
-    for (const c of d.chores) {
-      if (!c.remind || !c.time) continue;
-      const base = { key: `chore:${c.id}`, group: 'Chores' as const, title: `${c.emoji} ${c.name}`, body: `Time to: ${c.name}!`, ...hm(c.time) };
-      const days: Record<string, number[] | undefined> = {
-        daily: undefined, weekdays: [1, 2, 3, 4, 5], weekends: [0, 6], odd: [0, 2, 4, 6], even: [1, 3, 5], custom: c.days,
-      };
-      if (c.freq === 'once') {
-        if (!c.onceDate) continue;
-        const at = parseKey(c.onceDate);
-        at.setHours(base.hour, base.minute, 0, 0);
-        if (at > now) out.push({ ...base, at, label: `Once · ${c.onceDate} ${timeLabel(c.time)}` });
-      } else {
-        const wd = days[c.freq];
-        if (wd && !wd.length) continue;
-        out.push({ ...base, weekdays: wd, label: `${wd ? wd.map((x) => DAY_NAMES[x]).join(', ') : 'Every day'} · ${timeLabel(c.time)}` });
+    // One alarm per actual occurrence over the next 3 weeks, so skipped, moved and
+    // extra chores are respected. Re-planned every time the app opens or data changes.
+    for (let i = 0; i < CHORE_HORIZON_DAYS; i++) {
+      const day = addDays(now, i);
+      for (const { chore: c } of choresOn(d.chores, d.choreDays, day)) {
+        if (!c.remind || !c.time) continue;
+        const { hour, minute } = hm(c.time);
+        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
+        if (at <= now || d.days[dateKey(day)]?.done[`chore:${c.id}`]) continue;
+        out.push({ key: `chore:${c.id}:${dateKey(day)}`, group: 'Chores', title: `${c.emoji} ${c.name}`, body: `Time to: ${c.name}!`, hour, minute, at, label: `${day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${timeLabel(c.time)}` });
+      }
+    }
+  }
+
+  if (r.events) {
+    for (let i = 0; i < EVENT_HORIZON_DAYS; i++) {
+      const day = addDays(now, i);
+      for (const e of eventsOn(d.events, day)) {
+        if (e.remind < 0 || eventDone(e, day)) continue;
+        const { hour, minute } = e.time ? hm(e.time) : { hour: 9, minute: 0 };
+        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
+        at.setMinutes(at.getMinutes() - e.remind);
+        if (at <= now) continue;
+        const when = e.time ? `at ${timeLabel(e.time)}` : 'today';
+        const lead = e.remind === 0 ? when : e.remind === 1440 ? 'tomorrow' : `in ${e.remind === 60 ? '1 hour' : '30 min'}`;
+        out.push({ key: `event:${e.id}:${dateKey(day)}`, group: 'Calendar', title: `${e.emoji} ${e.title}`, body: e.notes ? `${lead} · ${e.notes.slice(0, 80)}` : lead[0].toUpperCase() + lead.slice(1), hour: at.getHours(), minute: at.getMinutes(), at, label: `${day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${e.time ? timeLabel(e.time) : 'all day'}` });
       }
     }
   }

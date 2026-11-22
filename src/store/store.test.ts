@@ -77,3 +77,31 @@ describe('rewards economy', () => {
     expect(S().data.ledger.filter((l) => l.key.startsWith('ref:')).length).toBe(1);
   });
 });
+
+describe('calendar actions', () => {
+  const tomorrow = () => { const t = new Date(); t.setDate(t.getDate() + 1); return dateKey(t); };
+  it('skips, restores, moves and swaps chores for a single day', () => {
+    S().skipChore('ch2', today());
+    expect(S().data.choreDays[today()].skip).toContain('ch2');
+    S().restoreChore('ch2', today());
+    expect(S().data.choreDays[today()].skip).not.toContain('ch2');
+    S().moveChore('ch2', today(), tomorrow()); // daily chore: skipped today, already due tomorrow
+    expect(S().data.choreDays[today()].skip).toContain('ch2');
+    S().swapChore('ch2', 'ch4', tomorrow()); // vacuum instead of trash tomorrow
+    const o = S().data.choreDays[tomorrow()];
+    expect(o.skip).toContain('ch2');
+    expect(o.add.includes('ch4') || new Date(tomorrow()).getDay() % 6 === 0).toBe(true);
+  });
+  it("won't skip a chore that's already done", () => {
+    S().toggleChore('ch2');
+    S().skipChore('ch2', today());
+    expect(S().data.choreDays[today()]?.skip ?? []).not.toContain('ch2');
+  });
+  it('calendar tasks pay crowns per occurrence and can be undone', () => {
+    S().saveEvent({ id: 'e1', kind: 'task', emoji: '📝', title: 'Renew insurance', date: today(), time: '', endTime: '', repeat: 'none', notes: '', color: '', remind: -1, doneDates: [], createdAt: 0 });
+    S().toggleEvent('e1', today());
+    expect(S().data.progress.crowns).toBe(10);
+    S().toggleEvent('e1', today());
+    expect(S().data.progress.crowns).toBe(0);
+  });
+});

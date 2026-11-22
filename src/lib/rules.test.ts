@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { defaultData } from '../store/defaults';
-import type { Chore, ScheduleItem } from '../store/types';
+import type { CalEvent, Chore, ScheduleItem } from '../store/types';
 import { makeBackup, parseBackup } from './backup';
 import { dateKey, weekKey } from './dates';
 import { notifId, planReminders } from './reminders';
-import { choreDueOn, findFreeWindow, isExpiredChore, journalStreak, levelInfo, pickLoveIds, pinnedShowsToday, scheduleActiveOn } from './rules';
+import { choreDueOn, choresOn, eventOn, findFreeWindow, isExpiredChore, journalStreak, levelInfo, pickLoveIds, pinnedShowsToday, scheduleActiveOn } from './rules';
 
 const chore = (p: Partial<Chore>): Chore => ({ id: 'c', name: 'X', emoji: '🧹', color: '#000000', freq: 'daily', days: [], time: '08:00', onceDate: null, remind: true, xp: 10, ...p });
 // 2026-11-16 is a Monday.
@@ -77,9 +77,16 @@ describe('reminders', () => {
     d.growth.tasks = [{ id: 't', text: 'Call', urgency: 'high', due: '2026-11-20', notif: true, notifTime: '10:00', linkedFeedback: null, done: false, doneAt: null, createdAt: 0 }];
     const plan = planReminders(d, mon);
     const keys = plan.map((p) => p.key);
-    expect(keys).toEqual(expect.arrayContaining(['daily:checkin', 'daily:reflect', 'daily:weekly', 'chore:a', 'practice:f', 'task:t']));
-    expect(keys).not.toContain('chore:b');
-    expect(plan.find((p) => p.key === 'chore:a')).toMatchObject({ hour: 11, minute: 30, weekdays: [0, 6] });
+    expect(keys).toEqual(expect.arrayContaining(['daily:checkin', 'daily:reflect', 'daily:weekly', 'practice:f', 'task:t']));
+    // Chores get one alarm per real occurrence: Sat 21 & Sun 22 Nov at 11:30, never chore b.
+    expect(keys).toEqual(expect.arrayContaining(['chore:a:2026-11-21', 'chore:a:2026-11-22']));
+    expect(keys.some((k) => k.startsWith('chore:b'))).toBe(false);
+    expect(plan.find((p) => p.key === 'chore:a:2026-11-21')).toMatchObject({ hour: 11, minute: 30 });
+    // Skipping a day removes that day's alarm; adding an extra day creates one.
+    d.choreDays = { '2026-11-21': { skip: ['a'], add: [] }, '2026-11-18': { skip: [], add: ['a'] } };
+    const keys2 = planReminders(d, mon).map((p) => p.key);
+    expect(keys2).not.toContain('chore:a:2026-11-21');
+    expect(keys2).toContain('chore:a:2026-11-18');
     d.reminders.enabled = false;
     expect(planReminders(d, mon)).toEqual([]);
   });
@@ -97,5 +104,29 @@ describe('backup', () => {
     expect(parseBackup(JSON.stringify(makeBackup(d))).profile.name).toBe('Test');
     expect(() => parseBackup('{"hello":1}')).toThrow(/King of Home/);
     expect(() => parseBackup('nope')).toThrow(/JSON/);
+  });
+});
+
+describe('calendar', () => {
+  it('applies per-day skips and extras to the chore schedule', () => {
+    const a = chore({ id: 'a', freq: 'daily' });
+    const b = chore({ id: 'b', freq: 'weekends' });
+    const days = { '2026-11-16': { skip: ['a'], add: ['b'] } };
+    expect(choresOn([a, b], days, mon).map((x) => [x.chore.id, x.extra])).toEqual([['b', true]]);
+    expect(choresOn([a, b], days, sun).map((x) => x.chore.id)).toEqual(['a', 'b']);
+  });
+  it('repeats events weekly, monthly (clamped to month end) and yearly', () => {
+    const ev = (p: Partial<CalEvent>): CalEvent => ({ id: 'e', kind: 'event', emoji: '', title: '', date: '2026-01-31', time: '', endTime: '', repeat: 'none', notes: '', color: '', remind: -1, doneDates: [], createdAt: 0, ...p });
+    expect(eventOn(ev({}), new Date(2026, 0, 31, 12))).toBe(true);
+    expect(eventOn(ev({}), new Date(2026, 1, 28, 12))).toBe(false);
+    expect(eventOn(ev({ repeat: 'monthly' }), new Date(2026, 1, 28, 12))).toBe(true); // Feb has no 31st
+    expect(eventOn(ev({ repeat: 'monthly' }), new Date(2025, 11, 31, 12))).toBe(false); // before start
+    expect(eventOn(ev({ repeat: 'yearly' }), new Date(2027, 0, 31, 12))).toBe(true);
+    expect(eventOn(ev({ repeat: 'weekly', date: '2026-11-09' }), mon)).toBe(true);
+  });
+  it('plans event reminders before the start time', () => {
+    const d = defaultData();
+    d.events = [{ id: 'e', kind: 'event', emoji: '🦷', title: 'Dentist', date: '2026-11-18', time: '14:00', endTime: '', repeat: 'none', notes: '', color: '', remind: 60, doneDates: [], createdAt: 0 }];
+    expect(planReminders(d, mon).find((p) => p.key === 'event:e:2026-11-18')).toMatchObject({ hour: 13, minute: 0 });
   });
 });

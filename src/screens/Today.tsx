@@ -3,15 +3,17 @@ import { Avatar, Bar, PetView, useToday } from '../components/ui';
 import { getCat } from '../data/catalog';
 import { bondHearts } from '../data/pets';
 import { parseKey } from '../lib/dates';
-import { choreDueOn, journalStreak, levelInfo, pinnedShowsToday, scheduleActiveOn, taskDueState, weeklyCheckInDue } from '../lib/rules';
+import { choresOn, eventDone, eventsOn, journalStreak, levelInfo, pinnedShowsToday, scheduleActiveOn, taskDueState, weeklyCheckInDue } from '../lib/rules';
 import { findLove, useData, useStore } from '../store/store';
 import { useUI } from '../store/ui';
+import type { CalEvent, Chore } from '../store/types';
+import { AddToDay, ChoreDayMenu, EventEditor, EventRow, UpcomingEvents } from './Calendar';
 import { ChoreRow } from './Chores';
 import { GrowthTaskRow, PromiseRow } from './Growth';
 import { CheckInForm, JournalForm, MomentForm, TaskDetail, TaskForm } from './GrowthForms';
 import { LoveRow, PinnedRow, ScheduleRow } from './Love';
 
-type Modal = { k: 'moment' } | { k: 'journal'; fid: string } | { k: 'checkin' } | { k: 'task'; id: string } | { k: 'taskEdit'; id: string };
+type Modal = { k: 'addToday' } | { k: 'choreMenu'; c: Chore } | { k: 'event'; e: CalEvent } | { k: 'moment' } | { k: 'journal'; fid: string } | { k: 'checkin' } | { k: 'task'; id: string } | { k: 'taskEdit'; id: string };
 
 export function Today() {
   const today = useToday();
@@ -23,7 +25,8 @@ export function Today() {
   const day = d.days[today] ?? { done: {}, late: {}, love: [], checkedIn: false };
   const done = day.done;
 
-  const chores = d.chores.filter((c) => choreDueOn(c, now));
+  const chores = choresOn(d.chores, d.choreDays, now);
+  const events = eventsOn(d.events, now);
   const pinned = d.love.pinned.filter((p) => pinnedShowsToday(p, d.love.periodDone) || done[`pin:${p.id}`]);
   const hiddenPinned = d.love.pinned.filter((p) => !pinnedShowsToday(p, d.love.periodDone) && !done[`pin:${p.id}`]);
   const sched = d.love.schedule.filter((x) => scheduleActiveOn(x, now)).sort((a, b) => (a.timeFrom || '99').localeCompare(b.timeFrom || '99'));
@@ -34,7 +37,8 @@ export function Today() {
 
   // Progress across everything that's on today's plate.
   const items = [
-    ...chores.map((c) => !!done[`chore:${c.id}`]),
+    ...chores.map((x) => !!done[`chore:${x.chore.id}`]),
+    ...events.filter((e) => e.kind === 'task').map((e) => eventDone(e, now)),
     ...(day.checkedIn ? [...pinned.map((p) => !!done[`pin:${p.id}`]), ...love.map((l) => !!done[`love:${l.slot.id}`])] : []),
     ...tasks.map(() => false),
     ...tasksDoneToday.map(() => true),
@@ -106,8 +110,18 @@ export function Today() {
       )}
 
       {/* ── Chores ── */}
-      <div className="sec">🧹 Chores <button className="more" onClick={() => go('chores')}>Manage</button></div>
-      {!chores.length ? <div className="card soft small muted center">No chores due today 🎉</div> : chores.map((c) => <ChoreRow key={c.id} c={c} done={!!done[`chore:${c.id}`]} onToggle={() => s.toggleChore(c.id)} />)}
+      {/* ── Calendar ── */}
+      {events.length > 0 && <div className="sec">📅 Today’s plans <button className="more" onClick={() => go('chores', 'cal')}>Calendar</button></div>}
+      {events.map((e) => <EventRow key={e.id} e={e} day={today} onOpen={() => setModal({ k: 'event', e })} />)}
+
+      {/* ── Chores ── */}
+      <div className="sec">🧹 Chores <button className="more" onClick={() => go('chores', 'cal')}>Plan</button></div>
+      {!chores.length && <div className="card soft small muted center">No chores due today 🎉</div>}
+      {chores.map(({ chore: c, extra }) => (
+        <ChoreRow key={c.id} c={c} extra={extra} done={!!done[`chore:${c.id}`]} onToggle={() => s.toggleChore(c.id)} onMore={() => setModal({ k: 'choreMenu', c })} />
+      ))}
+      <button className="btn dashed" style={{ marginBottom: 4 }} onClick={() => setModal({ k: 'addToday' })}>+ Add to today</button>
+      <UpcomingEvents onOpen={(e) => setModal({ k: 'event', e })} />
 
       {/* ── Love ── */}
       {day.checkedIn && (
@@ -161,6 +175,9 @@ export function Today() {
         <button className="btn ghost grow" onClick={() => go('growth', 'feedback')}>💬 Feedback</button>
       </div>
 
+      {modal?.k === 'addToday' && <AddToDay day={today} onClose={() => setModal(null)} />}
+      {modal?.k === 'choreMenu' && <ChoreDayMenu chore={modal.c} day={today} onClose={() => setModal(null)} />}
+      {modal?.k === 'event' && <EventEditor value={modal.e} onClose={() => setModal(null)} />}
       {modal?.k === 'moment' && <MomentForm onClose={() => setModal(null)} />}
       {modal?.k === 'journal' && <JournalForm feedbackId={modal.fid} onClose={() => setModal(null)} />}
       {modal?.k === 'checkin' && <CheckInForm onClose={() => setModal(null)} />}

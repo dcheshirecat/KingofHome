@@ -17,7 +17,7 @@ import { useUI, type Tab } from './store/ui';
 
 const TABS: [Tab, string, string][] = [
   ['today', '🏠', 'Today'],
-  ['chores', '🧹', 'Chores'],
+  ['chores', '📅', 'Plan'],
   ['love', '💕', 'Love'],
   ['growth', '🌀', 'Growth'],
   ['rewards', '👑', 'Rewards'],

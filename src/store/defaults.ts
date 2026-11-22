@@ -22,6 +22,8 @@ export function defaultData(): AppData {
     ledger: [],
     days: {},
     chores: starterChores,
+    choreDays: {},
+    events: [],
     love: { custom: [], disabled: [], pinned: [], schedule: [], periodDone: {}, history: [] },
     growth: { feedback: [], moments: [], journal: [], tasks: [], promises: [], say: [], checkins: [] },
     pets: { list: [], pending: [], companion: null },
@@ -34,6 +36,7 @@ export function defaultData(): AppData {
       chores: true,
       love: true,
       growth: true,
+      events: true,
     },
   };
 }
@@ -59,6 +62,8 @@ export function withDefaults(raw: Partial<AppData> | null | undefined): AppData 
       weekly: { ...d.reminders.weekly, ...raw.reminders?.weekly },
     },
     chores: raw.chores ?? d.chores,
+    choreDays: raw.choreDays ?? {},
+    events: raw.events ?? [],
     rewards: raw.rewards ?? d.rewards,
     ledger: raw.ledger ?? [],
     days: raw.days ?? {},

@@ -187,6 +187,35 @@ export interface ReminderSettings {
   chores: boolean;
   love: boolean;
   growth: boolean;
+  events: boolean;
+}
+
+// ── Calendar (day overrides + planned events) ──────────────────────────────
+/** Per-day changes to the regular chore schedule. */
+export interface ChoreDay {
+  skip: string[]; // chore ids NOT done on this day
+  add: string[]; // chore ids done on this day as an extra
+}
+
+export type EventKind = 'event' | 'task';
+export type EventRepeat = 'none' | 'weekly' | 'monthly' | 'yearly';
+/** Reminder offset in minutes before the start (for all-day items: before 9:00). -1 = none. */
+export type EventRemind = -1 | 0 | 30 | 60 | 1440;
+
+export interface CalEvent {
+  id: string;
+  kind: EventKind; // 'task' can be ticked off for crowns
+  emoji: string;
+  title: string;
+  date: DateKey;
+  time: string; // '' = all day
+  endTime: string;
+  repeat: EventRepeat;
+  notes: string;
+  color: string;
+  remind: EventRemind;
+  doneDates: DateKey[]; // tasks: which occurrences are done
+  createdAt: number;
 }
 
 export interface AppData {
@@ -211,6 +240,8 @@ export interface AppData {
   /** Per-day completion state: date → completion key → true. */
   days: Record<DateKey, { checkedIn?: boolean; done: Record<string, boolean>; late: Record<string, boolean>; love: TodayLoveSlot[] }>;
   chores: Chore[];
+  choreDays: Record<DateKey, ChoreDay>;
+  events: CalEvent[];
   love: {
     custom: LoveTask[];
     disabled: string[];

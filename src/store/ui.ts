@@ -22,7 +22,7 @@ let n = 0;
 export const useUI = create<UI>((set) => ({
   toasts: [],
   tab: 'today',
-  sub: { chores: 'today', love: 'pool', growth: 'feedback', rewards: 'egg' },
+  sub: { chores: 'cal', love: 'pool', growth: 'feedback', rewards: 'egg' },
   setTab: (tab) => set({ tab }),
   setSub: (screen, sub) => set((s) => ({ sub: { ...s.sub, [screen]: sub } })),
   go: (tab, sub) => set((s) => ({ tab, sub: sub ? { ...s.sub, [tab]: sub } : s.sub })),

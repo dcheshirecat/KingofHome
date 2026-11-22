@@ -1,6 +1,6 @@
 // Pure scheduling / game rules, carried over from the original apps and unit-tested.
 import { DAY_NAMES } from '../data/catalog';
-import type { AppData, Chore, DateKey, GrowthTask, JournalEntry, PinnedTask, ScheduleItem } from '../store/types';
+import type { AppData, CalEvent, Chore, ChoreDay, DateKey, GrowthTask, JournalEntry, PinnedTask, ScheduleItem } from '../store/types';
 import { addDays, dateKey, daysUntil, monthKey, parseKey, toMins, weekKey } from './dates';
 
 // ── Chores ──────────────────────────────────────────────────────────────────
@@ -42,6 +42,51 @@ export function choreFreqLabel(c: Chore): string {
       return c.onceDate ? '📅 ' + parseKey(c.onceDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'One time';
   }
 }
+
+export interface DayChore {
+  chore: Chore;
+  extra: boolean; // added just for this day
+}
+
+/** Chores for a date: the regular schedule, minus skips, plus extras added for that day. */
+export function choresOn(chores: Chore[], days: Record<DateKey, ChoreDay>, date: Date): DayChore[] {
+  const o = days[dateKey(date)];
+  const skip = new Set(o?.skip ?? []);
+  const out: DayChore[] = chores.filter((c) => choreDueOn(c, date) && !skip.has(c.id)).map((chore) => ({ chore, extra: false }));
+  for (const id of o?.add ?? []) {
+    const c = chores.find((x) => x.id === id);
+    if (c && !out.some((x) => x.chore.id === id)) out.push({ chore: c, extra: true });
+  }
+  return out;
+}
+
+/** Regular chores that were skipped on a date (so they can be restored). */
+export function skippedOn(chores: Chore[], days: Record<DateKey, ChoreDay>, date: Date): Chore[] {
+  const skip = new Set(days[dateKey(date)]?.skip ?? []);
+  return chores.filter((c) => skip.has(c.id) && choreDueOn(c, date));
+}
+
+// ── Calendar events ─────────────────────────────────────────────────────────
+export function eventOn(e: CalEvent, date: Date): boolean {
+  const k = dateKey(date);
+  if (k < e.date) return false;
+  if (e.repeat === 'none') return k === e.date;
+  const start = parseKey(e.date);
+  if (e.repeat === 'weekly') return start.getDay() === date.getDay();
+  // Monthly on the 31st falls on the last day of shorter months.
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  const dom = Math.min(start.getDate(), lastDay);
+  if (e.repeat === 'monthly') return date.getDate() === dom;
+  return date.getMonth() === start.getMonth() && date.getDate() === dom; // yearly
+}
+
+export const eventsOn = (events: CalEvent[], date: Date) =>
+  events.filter((e) => eventOn(e, date)).sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+
+export const eventDone = (e: CalEvent, date: Date) => e.doneDates.includes(dateKey(date));
+
+/** A one-time event more than a year old can be dropped. */
+export const isExpiredEvent = (e: CalEvent, today: DateKey) => e.repeat === 'none' && daysUntil(e.date, parseKey(today)) < -365;
 
 /** One-off chores whose date has passed are dropped automatically. */
 export const isExpiredChore = (c: Chore, today: DateKey) => c.freq === 'once' && !!c.onceDate && c.onceDate < today;

@@ -5,13 +5,13 @@ import { ACHIEVEMENTS } from '../data/achievements';
 import { BUILT_IN_LOVE, getUrg, XP } from '../data/catalog';
 import { rollSpecies } from '../data/pets';
 import { getTheme } from '../data/themes';
-import { addDays, dateKey, monthKey, nowMins, weekKey, yesterdayKey } from '../lib/dates';
-import { busySlots, findFreeWindow, isExpiredChore, isExpiredSchedule, levelInfo, pickLoveIds, type Slot } from '../lib/rules';
+import { addDays, dateKey, monthKey, nowMins, parseKey, weekKey, yesterdayKey } from '../lib/dates';
+import { busySlots, choreDueOn, findFreeWindow, isExpiredChore, isExpiredEvent, isExpiredSchedule, levelInfo, pickLoveIds, type Slot } from '../lib/rules';
 import { appStorage } from './persistence';
 import { defaultData, withDefaults } from './defaults';
 import { toast } from './ui';
 import type {
-  AppData, AvatarConfig, Chore, DateKey, Feedback, GrowthTask, LoveTask, Pet, PinnedTask, Promise_, ReminderSettings, Reward, SayDraft, ScheduleItem,
+  AppData, AvatarConfig, CalEvent, Chore, DateKey, Feedback, GrowthTask, LoveTask, Pet, PinnedTask, Promise_, ReminderSettings, Reward, SayDraft, ScheduleItem,
 } from './types';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -60,6 +60,28 @@ function revoke(d: AppData, key: string): number {
   return xp;
 }
 
+function choreDay(d: AppData, k: DateKey) {
+  if (!d.choreDays[k]) d.choreDays[k] = { skip: [], add: [] };
+  return d.choreDays[k];
+}
+const without = (a: string[], id: string) => a.filter((x) => x !== id);
+
+/** Take a chore off a day: undo an extra, or skip a regular occurrence. */
+function removeFromDay(d: AppData, id: string, k: DateKey) {
+  const o = choreDay(d, k);
+  if (o.add.includes(id)) o.add = without(o.add, id);
+  else if (!o.skip.includes(id)) o.skip.push(id);
+}
+/** Put a chore on a day: un-skip a regular occurrence, or add it as an extra. */
+function addToDay(d: AppData, c: Chore, k: DateKey) {
+  const o = choreDay(d, k);
+  if (o.skip.includes(c.id)) o.skip = without(o.skip, c.id);
+  else if (!choreDueOn(c, parseKey(k)) && !o.add.includes(c.id)) o.add.push(c.id);
+}
+function choreDoneOn(d: AppData, id: string, k: DateKey) {
+  return !!d.days[k]?.done[`chore:${id}`];
+}
+
 export const lovePool = (d: AppData): LoveTask[] => {
   const dis = new Set(d.love.disabled);
   return [...BUILT_IN_LOVE, ...d.love.custom].filter((t) => !dis.has(t.id));
@@ -81,6 +103,8 @@ export function housekeep(d: AppData) {
   d.love.schedule = d.love.schedule.filter((s) => !isExpiredSchedule(s, today));
   const cutoff = dateKey(addDays(new Date(), -DAY_HISTORY));
   for (const k of Object.keys(d.days)) if (k < cutoff) delete d.days[k];
+  for (const k of Object.keys(d.choreDays)) if (k < cutoff) delete d.choreDays[k];
+  d.events = d.events.filter((e) => !isExpiredEvent(e, today));
   // A streak breaks if yesterday was missed.
   const last = d.progress.lastCheckIn;
   if (last && last !== today && last !== yesterdayKey()) d.progress.streak = 0;
@@ -105,6 +129,16 @@ interface Store {
   saveChore: (c: Chore) => void;
   deleteChore: (id: string) => void;
   toggleChore: (id: string) => void;
+  skipChore: (id: string, day: DateKey) => void;
+  restoreChore: (id: string, day: DateKey) => void;
+  addChoreToDay: (id: string, day: DateKey) => void;
+  moveChore: (id: string, from: DateKey, to: DateKey) => void;
+  swapChore: (oldId: string, newId: string, day: DateKey) => void;
+
+  // calendar
+  saveEvent: (e: CalEvent) => void;
+  deleteEvent: (id: string) => void;
+  toggleEvent: (id: string, day: DateKey) => void;
 
   // love
   toggleLove: (id: string, kind: 'love' | 'pin' | 'sched') => void;
@@ -218,6 +252,66 @@ export const useStore = create<Store>()(
             } else {
               day.done[key] = true;
               if (grant(d, `${key}:${dateKey()}`, c.xp || XP.chore, c.name)) toast(`${c.emoji} +${c.xp || XP.chore} 👑`);
+            }
+          }),
+
+        skipChore: (id, day) =>
+          mut((d) => {
+            if (choreDoneOn(d, id, day)) return void toast('Already done — untick it first', 'warn');
+            removeFromDay(d, id, day);
+          }),
+        restoreChore: (id, day) => mut((d) => void (choreDay(d, day).skip = without(choreDay(d, day).skip, id))),
+        addChoreToDay: (id, day) =>
+          mut((d) => {
+            const c = d.chores.find((x) => x.id === id);
+            if (!c) return;
+            addToDay(d, c, day);
+            toast(`${c.emoji} Added to ${day === dateKey() ? 'today' : parseKey(day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`);
+          }),
+        moveChore: (id, from, to) =>
+          mut((d) => {
+            const c = d.chores.find((x) => x.id === id);
+            if (!c || from === to) return;
+            if (choreDoneOn(d, id, from)) return void toast('Already done — untick it first', 'warn');
+            if (c.freq === 'once') c.onceDate = to; // a one-time chore simply changes date
+            else {
+              removeFromDay(d, id, from);
+              addToDay(d, c, to);
+            }
+            toast(`${c.emoji} Moved to ${parseKey(to).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`);
+          }),
+        swapChore: (oldId, newId, day) =>
+          mut((d) => {
+            const n = d.chores.find((x) => x.id === newId);
+            if (!n || oldId === newId) return;
+            if (choreDoneOn(d, oldId, day)) return void toast('Already done — untick it first', 'warn');
+            removeFromDay(d, oldId, day);
+            addToDay(d, n, day);
+            toast(`Swapped for ${n.emoji} ${n.name}`);
+          }),
+
+        // ── calendar ──
+        saveEvent: (e) =>
+          mut((d) => {
+            const i = d.events.findIndex((x) => x.id === e.id);
+            if (i >= 0) d.events[i] = e;
+            else d.events.push(e);
+          }),
+        deleteEvent: (id) =>
+          mut((d) => {
+            d.events = d.events.filter((e) => e.id !== id);
+          }),
+        toggleEvent: (id, day) =>
+          mut((d) => {
+            const e = d.events.find((x) => x.id === id);
+            if (!e) return;
+            const key = `event:${id}:${day}`;
+            if (e.doneDates.includes(day)) {
+              e.doneDates = without(e.doneDates, day);
+              revoke(d, key);
+            } else {
+              e.doneDates.push(day);
+              if (e.kind === 'task' && grant(d, key, XP.calendarTask, e.title)) toast(`${e.emoji} +${XP.calendarTask} 👑`);
             }
           }),
 

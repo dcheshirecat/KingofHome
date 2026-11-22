@@ -138,6 +138,7 @@ export function Settings() {
               <Switch on={r.weekly.on} onChange={(on) => setReminders({ weekly: { ...r.weekly, on } })} label="Weekly check-in" />
             </Row>
             <Row title="🧹 Chore reminders" sub="At each chore’s time (toggle per chore in its editor)"><Switch on={r.chores} onChange={(chores) => setReminders({ chores })} label="Chore reminders" /></Row>
+            <Row title="📅 Calendar reminders" sub="For events and tasks you’ve set a reminder on"><Switch on={r.events} onChange={(events) => setReminders({ events })} label="Calendar reminders" /></Row>
             <Row title="📌 Pinned habit reminders" sub="For pinned habits with a reminder time"><Switch on={r.love} onChange={(love) => setReminders({ love })} label="Pinned habit reminders" /></Row>
             <Row title="🌀 Growth reminders" sub="Practice reminders and task due dates"><Switch on={r.growth} onChange={(growth) => setReminders({ growth })} label="Growth reminders" /></Row>
             <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setListOpen(true)}>See all {plan.length} reminders</button>
@@ -179,7 +180,7 @@ export function Settings() {
         </div>
       </Sheet>
       <Sheet open={listOpen} onClose={() => setListOpen(false)} title="🔔 All reminders">
-        {(['Daily', 'Chores', 'Acts of Love', 'Growth'] as const).map((g) => {
+        {(['Daily', 'Chores', 'Calendar', 'Acts of Love', 'Growth'] as const).map((g) => {
           const items = plan.filter((p) => p.group === g);
           if (!items.length) return null;
           return (
