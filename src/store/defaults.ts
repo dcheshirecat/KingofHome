@@ -8,6 +8,8 @@ const starterChores: Chore[] = [
   { id: 'ch4', name: 'Vacuum', emoji: '🧹', color: '#118AB2', freq: 'weekends', days: [], time: '11:00', onceDate: null, remind: true, xp: 10 },
 ];
 
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+
 export function defaultData(): AppData {
   return {
     version: 1,
@@ -31,14 +33,16 @@ export function defaultData(): AppData {
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
     reminders: {
       enabled: true,
-      checkIn: { on: true, time: '08:00' },
-      reflection: { on: true, time: '21:00' },
-      weekly: { on: true, weekday: 0, time: '19:00' },
-      streakSaver: { on: true, time: '20:30' },
+      checkIn: { on: true, time: '08:00', days: ALL_DAYS, sound: 'chime', vibrate: true, snooze: 10 },
+      reflection: { on: true, time: '21:00', days: ALL_DAYS, sound: 'gentle', vibrate: true, snooze: 15 },
+      weekly: { on: true, weekday: 0, time: '19:00', days: [0], sound: 'bell', vibrate: true, snooze: 30 },
+      streakSaver: { on: true, time: '20:30', days: ALL_DAYS, sound: 'chime', vibrate: true, snooze: 30 },
       chores: true,
       love: true,
       growth: true,
       events: true,
+      other: { sound: 'default', vibrate: true, snooze: 10 },
+      custom: [],
     },
   };
 }
@@ -61,7 +65,14 @@ export function withDefaults(raw: Partial<AppData> | null | undefined): AppData 
       ...raw.reminders,
       checkIn: { ...d.reminders.checkIn, ...raw.reminders?.checkIn },
       reflection: { ...d.reminders.reflection, ...raw.reminders?.reflection },
-      weekly: { ...d.reminders.weekly, ...raw.reminders?.weekly },
+      weekly: {
+        ...d.reminders.weekly,
+        ...raw.reminders?.weekly,
+        // Older data stored a single weekday.
+        days: raw.reminders?.weekly?.days ?? (raw.reminders?.weekly?.weekday != null ? [raw.reminders.weekly.weekday] : d.reminders.weekly.days),
+      },
+      other: { ...d.reminders.other, ...raw.reminders?.other },
+      custom: raw.reminders?.custom ?? [],
       streakSaver: { ...d.reminders.streakSaver, ...raw.reminders?.streakSaver },
     },
     chores: raw.chores ?? d.chores,

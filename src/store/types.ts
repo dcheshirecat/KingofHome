@@ -179,16 +179,40 @@ export interface LedgerEntry {
   ts: number;
 }
 
+export type SoundId = 'default' | 'chime' | 'bell' | 'birds' | 'gentle' | 'alarm' | 'silent';
+
+/** Alarm-clock style settings shared by built-in reminders and your own alarms. */
+export interface AlarmSettings {
+  on: boolean;
+  time: string; // HH:MM
+  days: number[]; // weekdays it rings on (0 = Sun); empty on a custom alarm = one-time
+  sound: SoundId;
+  vibrate: boolean;
+  snooze: number; // minutes, 0 = no snooze button
+}
+
+export interface CustomAlarm extends AlarmSettings {
+  id: string;
+  emoji: string;
+  label: string;
+  message: string;
+  date: DateKey | null; // for one-time alarms
+  createdAt: number;
+}
+
 export interface ReminderSettings {
   enabled: boolean;
-  checkIn: { on: boolean; time: string };
-  reflection: { on: boolean; time: string };
-  weekly: { on: boolean; weekday: number; time: string };
-  streakSaver: { on: boolean; time: string };
+  checkIn: AlarmSettings;
+  reflection: AlarmSettings;
+  weekly: AlarmSettings & { weekday: number }; // weekday kept for older data
+  streakSaver: AlarmSettings;
   chores: boolean;
   love: boolean;
   growth: boolean;
   events: boolean;
+  /** Sound/vibration/snooze for chore, calendar, habit and growth reminders. */
+  other: { sound: SoundId; vibrate: boolean; snooze: number };
+  custom: CustomAlarm[];
 }
 
 // ── Calendar (day overrides + planned events) ──────────────────────────────
