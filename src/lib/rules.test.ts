@@ -3,7 +3,7 @@ import { defaultData } from '../store/defaults';
 import type { CalEvent, Chore, ScheduleItem } from '../store/types';
 import { makeBackup, parseBackup } from './backup';
 import { dateKey, weekKey } from './dates';
-import { notifId, planReminders } from './reminders';
+import { notifId, planReminders, toNative } from './reminders';
 import { choreDueOn, choresOn, eventOn, findFreeWindow, isExpiredChore, journalStreak, levelInfo, pickLoveIds, pinnedShowsToday, scheduleActiveOn } from './rules';
 
 const chore = (p: Partial<Chore>): Chore => ({ id: 'c', name: 'X', emoji: '🧹', color: '#000000', freq: 'daily', days: [], time: '08:00', onceDate: null, remind: true, xp: 10, ...p });
@@ -78,12 +78,14 @@ describe('reminders', () => {
     const plan = planReminders(d, mon);
     const keys = plan.map((p) => p.key);
     // Daily ones are per-day; at noon on Mon 16th, today's 8:00 check-in has passed so the first is the 17th.
-    expect(keys).toEqual(expect.arrayContaining(['daily:checkin:2026-11-17', 'daily:reflect:2026-11-16', 'daily:saver:2026-11-16', 'daily:weekly', 'practice:f', 'task:t']));
+    expect(keys).toEqual(expect.arrayContaining(['daily:checkin:2026-11-17', 'daily:reflect:2026-11-16', 'daily:saver:2026-11-16', 'daily:weekly:2026-11-22', 'practice:f:2026-11-17', 'task:t']));
     expect(keys).not.toContain('daily:checkin:2026-11-16');
     // Chores get one alarm per real occurrence: Sat 21 & Sun 22 Nov at 11:30, never chore b.
     expect(keys).toEqual(expect.arrayContaining(['chore:a:2026-11-21', 'chore:a:2026-11-22']));
     expect(keys.some((k) => k.startsWith('chore:b'))).toBe(false);
-    expect(plan.find((p) => p.key === 'chore:a:2026-11-21')).toMatchObject({ hour: 11, minute: 30 });
+    const ch = plan.find((p) => p.key === 'chore:a:2026-11-21')!;
+    expect([ch.at.getHours(), ch.at.getMinutes()]).toEqual([11, 30]);
+    expect(ch.action).toEqual({ kind: 'chore', id: 'a', date: '2026-11-21' });
     // Skipping a day removes that day's alarm; adding an extra day creates one.
     d.choreDays = { '2026-11-21': { skip: ['a'], add: [] }, '2026-11-18': { skip: [], add: ['a'] } };
     const keys2 = planReminders(d, mon).map((p) => p.key);
@@ -93,9 +95,10 @@ describe('reminders', () => {
     expect(planReminders(d, mon)).toEqual([]);
   });
   it('produces stable, distinct positive ids', () => {
-    expect(notifId('chore:a', 1)).toBe(notifId('chore:a', 1));
-    expect(notifId('chore:a', 1)).not.toBe(notifId('chore:a', 2));
+    expect(notifId('chore:a:2026-11-21')).toBe(notifId('chore:a:2026-11-21'));
+    expect(notifId('chore:a:2026-11-21')).not.toBe(notifId('chore:a:2026-11-22'));
     expect(notifId('x')).toBeGreaterThan(0);
+    expect(notifId('x')).toBeLessThan(1_900_000_001); // below native snooze/test ids
   });
 });
 
@@ -129,6 +132,34 @@ describe('calendar', () => {
   it('plans event reminders before the start time', () => {
     const d = defaultData();
     d.events = [{ id: 'e', kind: 'event', emoji: '🦷', title: 'Dentist', date: '2026-11-18', time: '14:00', endTime: '', repeat: 'none', notes: '', color: '', remind: 60, doneDates: [], createdAt: 0 }];
-    expect(planReminders(d, mon).find((p) => p.key === 'event:e:2026-11-18')).toMatchObject({ hour: 13, minute: 0 });
+    const ev = planReminders(d, mon).find((p) => p.key === 'event:e:2026-11-18')!;
+    expect([ev.at.getHours(), ev.at.getMinutes()]).toEqual([13, 0]);
+  });
+});
+
+describe('alarm-clock settings', () => {
+  it('honours days, style and custom alarms', () => {
+    const d = defaultData();
+    d.chores = [];
+    d.reminders.checkIn = { ...d.reminders.checkIn, days: [1, 2, 3, 4, 5], mode: 'ring', sound: '/data/user/0/app/files/alarm_sounds/song.mp3', snooze: 5 };
+    d.reminders.custom = [
+      { id: 'gym', on: true, mode: 'cover', time: '06:30', days: [2, 4], sound: 'silent', vibrate: false, snooze: 0, emoji: '🏋️', label: 'Gym', message: 'Bag is by the door', date: null, createdAt: 0 },
+      { id: 'pill', on: true, mode: 'ring', time: '18:00', days: [], sound: 'bell', vibrate: true, snooze: 10, emoji: '💊', label: 'Pill', message: '', date: '2026-11-16', createdAt: 0 },
+      { id: 'off', on: false, mode: 'ring', time: '18:00', days: [0, 1, 2, 3, 4, 5, 6], sound: 'bell', vibrate: true, snooze: 10, emoji: '', label: 'Off', message: '', date: null, createdAt: 0 },
+    ];
+    const plan = planReminders(d, mon);
+    const keys = plan.map((p) => p.key);
+    // Weekdays only: Tue 17 yes, Sat 21 / Sun 22 no.
+    expect(keys).toContain('daily:checkin:2026-11-17');
+    expect(keys).not.toContain('daily:checkin:2026-11-21');
+    expect(plan.find((p) => p.key === 'daily:checkin:2026-11-17')!.style).toEqual({ mode: 'ring', sound: '/data/user/0/app/files/alarm_sounds/song.mp3', vibrate: true, snooze: 5 });
+    // Gym on Tue/Thu as quiet cover; one-time pill tonight; disabled alarm never.
+    expect(keys).toEqual(expect.arrayContaining(['alarm:gym:2026-11-17', 'alarm:gym:2026-11-19', 'alarm:pill:2026-11-16']));
+    expect(keys.some((k) => k.startsWith('alarm:off'))).toBe(false);
+    expect(plan.find((p) => p.key === 'alarm:gym:2026-11-17')!.style.mode).toBe('cover');
+    // Sorted by time and converted for the native engine.
+    const times = plan.map((p) => p.at.getTime());
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+    expect(toNative(plan[0])).toMatchObject({ id: expect.any(Number), at: times[0], mode: expect.any(String) });
   });
 });

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Avatar, Confirm, Sheet, Switch } from '../components/ui';
+import { Avatar, Confirm, Sheet } from '../components/ui';
 import { AVATAR_BGS, AVATAR_STYLES, styleParts } from '../data/avatars';
-import { DAY_NAMES } from '../data/catalog';
 import { exportBackup, parseBackup } from '../lib/backup';
-import { enableReminders, exactAlarmStatus, notificationPermission, openExactAlarmSettings, planReminders, remindersSupported, sendTestNotification } from '../lib/reminders';
+import { enableReminders, notificationPermission, remindersSupported } from '../lib/reminders';
+import { AlarmsSection } from './Alarms';
 import { useData, useStore } from '../store/store';
 import { toast } from '../store/ui';
 import type { AppData, AvatarConfig } from '../store/types';
@@ -52,36 +52,15 @@ export function AvatarBuilder({ value, onChange }: { value: AvatarConfig; onChan
   );
 }
 
-function Row({ title, sub, children, onClick }: { title: string; sub?: string; children?: React.ReactNode; onClick?: () => void }) {
-  return (
-    <div className="row" style={{ padding: '10px 0', borderBottom: '1px solid color-mix(in srgb, var(--bdr) 60%, transparent)', cursor: onClick ? 'pointer' : undefined }} onClick={onClick}>
-      <div className="grow">
-        <div className="bold small">{title}</div>
-        {sub && <div className="tiny muted">{sub}</div>}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 export function Settings() {
   const d = useData((x) => x);
-  const { setProfile, setAvatar, setReminders, replaceAll, resetAll } = useStore();
+  const { setProfile, setAvatar, replaceAll, resetAll } = useStore();
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [draftAvatar, setDraftAvatar] = useState(d.profile.avatar);
-  const [perm, setPerm] = useState<'granted' | 'denied' | 'prompt'>('prompt');
-  const [listOpen, setListOpen] = useState(false);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
   const [reset, setReset] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const r = d.reminders;
-  const plan = planReminders(d);
-
-  const [exact, setExact] = useState<'granted' | 'denied' | 'unknown'>('unknown');
-  useEffect(() => {
-    notificationPermission().then(setPerm);
-    exactAlarmStatus().then(setExact);
-  }, []);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -110,58 +89,7 @@ export function Settings() {
         <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => { setDraftAvatar(d.profile.avatar); setAvatarOpen(true); }}>🎨 Edit avatar</button>
       </div>
 
-      {/* Reminders */}
-      <div className="sec">🔔 Reminders</div>
-      <div className="card">
-        {!remindersSupported() ? (
-          <div className="small muted">Reminders work in the Android app. (You’re viewing the web preview.)</div>
-        ) : perm !== 'granted' ? (
-          <div className="row">
-            <div className="grow small"><b>Notifications are off.</b><div className="tiny muted">{perm === 'denied' ? 'Enable them in Android Settings → Apps → King of Home → Notifications.' : 'Allow them so reminders can reach you.'}</div></div>
-            {perm === 'prompt' && <button className="btn sm" onClick={async () => { setProfile({ notifAsked: true }); setPerm((await enableReminders(d)) ? 'granted' : 'denied'); }}>Allow</button>}
-          </div>
-        ) : null}
-        <Row title="All reminders" sub={r.enabled ? `${plan.length} scheduled` : 'Paused'}><Switch on={r.enabled} onChange={(enabled) => setReminders({ enabled })} label="All reminders" /></Row>
-        {r.enabled && (
-          <>
-            <Row title="☀️ Morning check-in" sub="Get today’s acts of love and keep your streak">
-              <input className="inp" type="time" style={{ width: 124, padding: '6px 6px', fontSize: 13 }} value={r.checkIn.time} onChange={(e) => setReminders({ checkIn: { ...r.checkIn, time: e.target.value } })} />
-              <Switch on={r.checkIn.on} onChange={(on) => setReminders({ checkIn: { ...r.checkIn, on } })} label="Morning check-in" />
-            </Row>
-            <Row title="🌙 Evening reflection" sub="Journal and log a good moment">
-              <input className="inp" type="time" style={{ width: 124, padding: '6px 6px', fontSize: 13 }} value={r.reflection.time} onChange={(e) => setReminders({ reflection: { ...r.reflection, time: e.target.value } })} />
-              <Switch on={r.reflection.on} onChange={(on) => setReminders({ reflection: { ...r.reflection, on } })} label="Evening reflection" />
-            </Row>
-            <Row title="🔥 Streak saver" sub="An evening nudge listing what’s still left today — only if something is">
-              <input className="inp" type="time" style={{ width: 124, padding: '6px 6px', fontSize: 13 }} value={r.streakSaver.time} onChange={(e) => setReminders({ streakSaver: { ...r.streakSaver, time: e.target.value } })} />
-              <Switch on={r.streakSaver.on} onChange={(on) => setReminders({ streakSaver: { ...r.streakSaver, on } })} label="Streak saver" />
-            </Row>
-            <Row title="📋 Weekly check-in">
-              <select className="inp" style={{ width: 82, padding: '6px 4px' }} value={r.weekly.weekday} onChange={(e) => setReminders({ weekly: { ...r.weekly, weekday: Number(e.target.value) } })}>
-                {DAY_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-              </select>
-              <input className="inp" type="time" style={{ width: 124, padding: '6px 6px', fontSize: 13 }} value={r.weekly.time} onChange={(e) => setReminders({ weekly: { ...r.weekly, time: e.target.value } })} />
-              <Switch on={r.weekly.on} onChange={(on) => setReminders({ weekly: { ...r.weekly, on } })} label="Weekly check-in" />
-            </Row>
-            <Row title="🧹 Chore reminders" sub="At each chore’s time (toggle per chore in its editor)"><Switch on={r.chores} onChange={(chores) => setReminders({ chores })} label="Chore reminders" /></Row>
-            <Row title="📅 Calendar reminders" sub="For events and tasks you’ve set a reminder on"><Switch on={r.events} onChange={(events) => setReminders({ events })} label="Calendar reminders" /></Row>
-            <Row title="📌 Pinned habit reminders" sub="For pinned habits with a reminder time"><Switch on={r.love} onChange={(love) => setReminders({ love })} label="Pinned habit reminders" /></Row>
-            <Row title="🌀 Growth reminders" sub="Practice reminders and task due dates"><Switch on={r.growth} onChange={(growth) => setReminders({ growth })} label="Growth reminders" /></Row>
-            {exact === 'denied' && perm === 'granted' && (
-              <div className="row card soft" style={{ marginTop: 10 }}>
-                <div className="grow small"><b>Reminders may arrive a few minutes late.</b><div className="tiny muted">Allow “Alarms & reminders” so they ring right on time.</div></div>
-                <button className="btn sm" onClick={async () => { await openExactAlarmSettings(); setExact(await exactAlarmStatus()); }}>Fix</button>
-              </div>
-            )}
-            <div className="row" style={{ gap: 8, marginTop: 10 }}>
-              <button className="btn ghost grow" onClick={() => setListOpen(true)}>See all {plan.length}</button>
-              {remindersSupported() && perm === 'granted' && (
-                <button className="btn ghost grow" onClick={async () => toast((await sendTestNotification()) ? 'Test notification in a few seconds… 🔔' : 'Notifications are off', 'good')}>🔔 Send a test</button>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+      <AlarmsSection />
 
       {/* Backup */}
       <div className="sec">💾 Backup & restore</div>
@@ -195,23 +123,6 @@ export function Settings() {
           <button className="btn ghost" onClick={() => setAvatarOpen(false)}>Cancel</button>
           <button className="btn" onClick={() => { setAvatar(draftAvatar); setAvatarOpen(false); }}>Save</button>
         </div>
-      </Sheet>
-      <Sheet open={listOpen} onClose={() => setListOpen(false)} title="🔔 All reminders">
-        {(['Daily', 'Chores', 'Calendar', 'Acts of Love', 'Growth'] as const).map((g) => {
-          const items = plan.filter((p) => p.group === g);
-          if (!items.length) return null;
-          return (
-            <div key={g}>
-              <div className="sec">{g}</div>
-              {items.map((p) => (
-                <div key={p.key} className="card row" style={{ padding: 10 }}>
-                  <div className="grow"><div className="bold small">{p.title}</div><div className="tiny muted">{p.label}</div></div>
-                </div>
-              ))}
-            </div>
-          );
-        })}
-        {!plan.length && <div className="muted center">No reminders scheduled.</div>}
       </Sheet>
       <Confirm
         open={!!pendingImport}

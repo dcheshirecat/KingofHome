@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Avatar, Toasts, useToday } from './components/ui';
 import { getTheme } from './data/themes';
+import { KohAlarm, type AlarmAction } from './lib/alarmNative';
+import { dateKey } from './lib/dates';
 import { syncReminders } from './lib/reminders';
 import { levelInfo } from './lib/rules';
 import { Chores } from './screens/Chores';
@@ -34,6 +36,44 @@ function useThemeVars(themeId: string) {
   }, [themeId]);
 }
 
+/** Do what an alarm's button asked for — once the saved data has loaded. */
+function runAlarmAction(action: AlarmAction | undefined) {
+  if (!action) return;
+  const run = () => {
+    const s = useStore.getState();
+    const ui = useUI.getState();
+    const today = dateKey();
+    switch (action.kind) {
+      case 'checkin':
+        ui.go('today');
+        if (!s.data.days[today]?.checkedIn) s.checkIn();
+        break;
+      case 'chore':
+        ui.go('today');
+        if (action.date === today && !s.data.days[today]?.done[`chore:${action.id}`]) s.toggleChore(action.id);
+        break;
+      case 'event': {
+        ui.go('chores', 'cal');
+        const ev = s.data.events.find((e) => e.id === action.id);
+        if (ev && !ev.doneDates.includes(action.date)) s.toggleEvent(action.id, action.date);
+        break;
+      }
+      case 'open':
+        ui.go(action.tab as Tab, action.sub);
+        break;
+    }
+  };
+  if (useStore.getState().hydrated) run();
+  else {
+    const unsub = useStore.subscribe((st) => {
+      if (st.hydrated) {
+        unsub();
+        run();
+      }
+    });
+  }
+}
+
 /** Background jobs: reminders, achievements, day rollover, Android back button. */
 function useAppEffects() {
   const data = useStore((s) => s.data);
@@ -59,11 +99,14 @@ function useAppEffects() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    // Tapping a reminder opens the screen it's about.
+    // Tapping a reminder (older builds' notifications) opens the screen it's about.
     const tap = LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
       const open = a.notification.extra as { tab?: Tab; sub?: string } | undefined;
       if (open?.tab) useUI.getState().go(open.tab, open.sub);
     });
+    // Buttons on alarms ("✓ Check in", "✓ Done", "Reflect"…), whether the app was open or not.
+    const alarmTap = KohAlarm.addListener('action', (e) => runAlarmAction(e.alarm?.action));
+    void KohAlarm.getLaunchAction().then((r) => runAlarmAction(r.alarm?.action)).catch(() => undefined);
     const h = CapApp.addListener('backButton', () => {
       // Close an open sheet first, then fall back to the Today tab, then leave.
       const ov = document.querySelector('.sheet-ov') as HTMLElement | null;
@@ -75,6 +118,7 @@ function useAppEffects() {
     return () => {
       void h.then((x) => x.remove());
       void tap.then((x) => x.remove());
+      void alarmTap.then((x) => x.remove());
     };
   }, []);
 }

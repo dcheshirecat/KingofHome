@@ -179,11 +179,15 @@ export interface LedgerEntry {
   ts: number;
 }
 
-export type SoundId = 'default' | 'chime' | 'bell' | 'birds' | 'gentle' | 'alarm' | 'silent';
+/** A built-in sound id, or the on-device path of one of your own sounds. */
+export type SoundId = 'default' | 'chime' | 'bell' | 'birds' | 'gentle' | 'alarm' | 'silent' | (string & {});
+/** notify: normal notification, sound once · ring: full-screen, rings until dismissed · cover: full-screen, silent. */
+export type AlarmMode = 'notify' | 'ring' | 'cover';
 
 /** Alarm-clock style settings shared by built-in reminders and your own alarms. */
 export interface AlarmSettings {
   on: boolean;
+  mode: AlarmMode;
   time: string; // HH:MM
   days: number[]; // weekdays it rings on (0 = Sun); empty on a custom alarm = one-time
   sound: SoundId;
@@ -211,8 +215,9 @@ export interface ReminderSettings {
   growth: boolean;
   events: boolean;
   /** Sound/vibration/snooze for chore, calendar, habit and growth reminders. */
-  other: { sound: SoundId; vibrate: boolean; snooze: number };
+  other: { mode: AlarmMode; sound: SoundId; vibrate: boolean; snooze: number };
   custom: CustomAlarm[];
+  sounds: { name: string; path: string }[]; // your own sounds, copied onto the app
 }
 
 // ── Calendar (day overrides + planned events) ──────────────────────────────

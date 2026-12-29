@@ -98,6 +98,6 @@ describe('smart reminders', () => {
     plan = planReminders(d, early);
     expect(plan.some((p) => p.key === `daily:checkin:${k(0)}`)).toBe(false);
     expect(plan.find((p) => p.key === `daily:saver:${k(0)}`)?.body).not.toMatch(/check in/);
-    expect(plan.find((p) => p.key === `daily:checkin:${k(1)}`)?.open).toEqual({ tab: 'today' });
+    expect(plan.find((p) => p.key === `daily:checkin:${k(1)}`)?.action).toEqual({ kind: 'checkin' });
   });
 });

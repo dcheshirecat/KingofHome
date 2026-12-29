@@ -29,8 +29,16 @@ Everything you complete earns **XP** (drives your level) and the same number of 
 | Weekly check-in | 25 |
 | Achievement unlocked | +20 bonus |
 
-### Reminders
-All notifications are real Android alarms (they fire even when the app is closed and survive reboots): morning check-in, evening reflection, weekly check-in, per-chore times, pinned-habit times, feedback practice reminders and growth-task due dates. Manage them all under **Settings → Reminders**.
+### Alarms & reminders
+Everything is scheduled with Android's exact alarms by a small native engine (`android/app/src/main/java/com/kingofhome/app/Alarm*.java`), so alarms fire with the app closed and are re-armed after a reboot. **Settings → Alarms & reminders** works like a Clock app:
+
+- **Your own alarms**: time, repeat days (or one-time on a date), label, emoji and message.
+- **Daily reminders**: morning check-in, evening reflection, streak saver, weekly check-in. Same controls; each is skipped once you've done it that day.
+- **Other reminders**: chores, calendar, pinned habits, growth, sharing one style.
+- Each has a **style**: 🔔 *Notification* (sound once), ⏰ *Ring until dismissed* (full-screen, loops on the alarm volume for up to 10 min), or 🤫 *Quiet cover* (full-screen, silent). It also has a **sound** (built-in, or any MP3/M4A/OGG/WAV picked from the phone and copied into the app), **vibration** and **snooze** (off/5/10/15/30 min).
+- Alarm buttons act directly: **✓ Check in**, **✓ Done** for chores and calendar tasks, **Reflect**, **Snooze** and **Dismiss**.
+
+On Android 12+ the app may need "Alarms & reminders". On Android 14+ full-screen alarms may need "Full-screen notifications". Settings shows a **Fix** button when either is missing.
 
 ### Backup
 Data is stored on the phone (Android SharedPreferences), which Android's automatic Google backup includes. **Settings → Backup & restore** exports everything to one `.json` file via the share sheet (save to Drive, email it…) and imports it back.
@@ -79,3 +87,4 @@ src/
 - Pet & accessory art: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) — MIT (`public/assets/fluent/LICENSE`).
 - Avatars: [DiceBear](https://www.dicebear.com) — Lorelei (Lisa Wischofsky), Notionists (Zoish), Pixel Art & Thumbs (DiceBear), Open Peeps (Pablo Stanley): CC0 1.0; Avataaars & Bottts (Pablo Stanley): free for personal and commercial use.
 - Fonts: Nunito and Pacifico — SIL Open Font License.
+- Alarm sounds (`koh_*.wav`): synthesized for this app.
