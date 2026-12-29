@@ -5,8 +5,9 @@ import { ACHIEVEMENTS } from '../data/achievements';
 import { BUILT_IN_LOVE, getUrg, XP } from '../data/catalog';
 import { rollSpecies } from '../data/pets';
 import { getTheme } from '../data/themes';
-import { addDays, dateKey, monthKey, nowMins, parseKey, weekKey, yesterdayKey } from '../lib/dates';
+import { addDays, dateKey, monthKey, nowMins, parseKey, weekKey } from '../lib/dates';
 import { busySlots, choreDueOn, findFreeWindow, isExpiredChore, isExpiredEvent, isExpiredSchedule, levelInfo, pickLoveIds, type Slot } from '../lib/rules';
+import { FREEZE_COST, MAX_FREEZES, MILESTONES, STREAKS, allStreaks, computeStreak, daysToFreeze, milestoneBonus } from '../lib/streaks';
 import { appStorage } from './persistence';
 import { defaultData, withDefaults } from './defaults';
 import { toast } from './ui';
@@ -105,9 +106,15 @@ export function housekeep(d: AppData) {
   for (const k of Object.keys(d.days)) if (k < cutoff) delete d.days[k];
   for (const k of Object.keys(d.choreDays)) if (k < cutoff) delete d.choreDays[k];
   d.events = d.events.filter((e) => !isExpiredEvent(e, today));
-  // A streak breaks if yesterday was missed.
-  const last = d.progress.lastCheckIn;
-  if (last && last !== today && last !== yesterdayKey()) d.progress.streak = 0;
+  // Missed a day? A streak freeze (if you have one) covers it automatically.
+  const gap = daysToFreeze(d);
+  if (gap.length) {
+    d.progress.frozenDays.push(...gap);
+    d.progress.freezes -= gap.length;
+    toast(`🧊 A streak freeze saved your streak (${gap.length} missed day${gap.length > 1 ? 's' : ''})`, 'gold');
+  }
+  d.progress.frozenDays = d.progress.frozenDays.filter((k) => k >= cutoff);
+  d.progress.streak = computeStreak(d, 'checkin').current;
 }
 
 // ── Store ───────────────────────────────────────────────────────────────────
@@ -178,6 +185,8 @@ interface Store {
   saveReward: (r: Reward) => void;
   deleteReward: (id: string) => void;
   checkAchievements: () => void;
+  checkStreaks: () => void;
+  buyFreeze: () => void;
 
   // settings
   setReminders: (r: Partial<ReminderSettings>) => void;
@@ -218,9 +227,9 @@ export const useStore = create<Store>()(
             const day = dayOf(d);
             if (day.checkedIn) return void toast('Already checked in! 🌟');
             const today = dateKey();
-            d.progress.streak = d.progress.lastCheckIn === yesterdayKey() ? d.progress.streak + 1 : 1;
             d.progress.lastCheckIn = today;
             day.checkedIn = true;
+            d.progress.streak = computeStreak(d, 'checkin').current;
             const ids = pickLoveIds(lovePool(d), d.love.history, 2);
             const used = usedSlots(d);
             day.love = ids.map((id) => {
@@ -547,6 +556,31 @@ export const useStore = create<Store>()(
             }
           });
         },
+
+        checkStreaks: () => {
+          const d0 = get().data;
+          const infos = allStreaks(d0);
+          const due = infos.filter((s) => s.todayDone && MILESTONES.includes(s.current) && !d0.ledger.some((l) => l.key === `streak:${s.id}:${s.current}:${s.runStart}`));
+          const better = infos.filter((s) => s.best > (d0.progress.bestStreaks[s.id] ?? 0));
+          if (!due.length && !better.length) return;
+          mut((d) => {
+            for (const s of better) d.progress.bestStreaks[s.id] = s.best;
+            for (const s of due) {
+              const meta = STREAKS.find((x) => x.id === s.id)!;
+              const bonus = milestoneBonus(s.current);
+              if (grant(d, `streak:${s.id}:${s.current}:${s.runStart}`, bonus, `${s.current}-day ${meta.label} streak`))
+                toast(`${meta.icon} ${s.current}-day ${meta.label.toLowerCase()} streak! +${bonus} 👑`, 'gold');
+            }
+          });
+        },
+        buyFreeze: () =>
+          mut((d) => {
+            if (d.progress.freezes >= MAX_FREEZES) return void toast(`You can hold up to ${MAX_FREEZES} freezes`, 'warn');
+            if (d.progress.crowns < FREEZE_COST) return void toast(`Need ${FREEZE_COST - d.progress.crowns} more 👑`, 'warn');
+            d.progress.crowns -= FREEZE_COST;
+            d.progress.freezes++;
+            toast('🧊 Streak freeze ready — it’ll cover one missed day', 'good');
+          }),
 
         // ── settings ──
         setReminders: (r) => mut((d) => void (d.reminders = { ...d.reminders, ...r })),

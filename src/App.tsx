@@ -1,5 +1,6 @@
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { useEffect } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Avatar, Toasts, useToday } from './components/ui';
@@ -47,7 +48,9 @@ function useAppEffects() {
   }, [data, hydrated]);
 
   useEffect(() => {
-    if (hydrated) useStore.getState().checkAchievements();
+    if (!hydrated) return;
+    useStore.getState().checkStreaks();
+    useStore.getState().checkAchievements();
   }, [data, hydrated]);
 
   useEffect(() => {
@@ -56,6 +59,11 @@ function useAppEffects() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
+    // Tapping a reminder opens the screen it's about.
+    const tap = LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
+      const open = a.notification.extra as { tab?: Tab; sub?: string } | undefined;
+      if (open?.tab) useUI.getState().go(open.tab, open.sub);
+    });
     const h = CapApp.addListener('backButton', () => {
       // Close an open sheet first, then fall back to the Today tab, then leave.
       const ov = document.querySelector('.sheet-ov') as HTMLElement | null;
@@ -64,7 +72,10 @@ function useAppEffects() {
       if (ui.tab !== 'today') return ui.setTab('today');
       void CapApp.minimizeApp();
     });
-    return () => void h.then((x) => x.remove());
+    return () => {
+      void h.then((x) => x.remove());
+      void tap.then((x) => x.remove());
+    };
   }, []);
 }
 

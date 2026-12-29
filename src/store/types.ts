@@ -184,6 +184,7 @@ export interface ReminderSettings {
   checkIn: { on: boolean; time: string };
   reflection: { on: boolean; time: string };
   weekly: { on: boolean; weekday: number; time: string };
+  streakSaver: { on: boolean; time: string };
   chores: boolean;
   love: boolean;
   growth: boolean;
@@ -226,6 +227,7 @@ export interface AppData {
     theme: string;
     ownedThemes: string[];
     onboarded: boolean;
+    notifAsked: boolean; // we've asked about notifications once
   };
   progress: {
     xp: number; // lifetime, drives level
@@ -234,6 +236,9 @@ export interface AppData {
     lastCheckIn: DateKey | null;
     redeemCount: number;
     eggLevel: number; // highest level that has already granted an egg
+    freezes: number; // streak freezes in stock
+    frozenDays: DateKey[]; // days covered by a freeze
+    bestStreaks: Record<string, number>;
     achievements: Record<string, number>; // id → unlocked ts
   };
   ledger: LedgerEntry[]; // recent awards (capped)

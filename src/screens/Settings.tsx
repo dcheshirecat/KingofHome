@@ -3,7 +3,7 @@ import { Avatar, Confirm, Sheet, Switch } from '../components/ui';
 import { AVATAR_BGS, AVATAR_STYLES, styleParts } from '../data/avatars';
 import { DAY_NAMES } from '../data/catalog';
 import { exportBackup, parseBackup } from '../lib/backup';
-import { notificationPermission, planReminders, remindersSupported, requestNotificationPermission } from '../lib/reminders';
+import { enableReminders, exactAlarmStatus, notificationPermission, openExactAlarmSettings, planReminders, remindersSupported, sendTestNotification } from '../lib/reminders';
 import { useData, useStore } from '../store/store';
 import { toast } from '../store/ui';
 import type { AppData, AvatarConfig } from '../store/types';
@@ -77,8 +77,10 @@ export function Settings() {
   const r = d.reminders;
   const plan = planReminders(d);
 
+  const [exact, setExact] = useState<'granted' | 'denied' | 'unknown'>('unknown');
   useEffect(() => {
     notificationPermission().then(setPerm);
+    exactAlarmStatus().then(setExact);
   }, []);
 
   const onFile = async (f: File | undefined) => {
@@ -116,7 +118,7 @@ export function Settings() {
         ) : perm !== 'granted' ? (
           <div className="row">
             <div className="grow small"><b>Notifications are off.</b><div className="tiny muted">{perm === 'denied' ? 'Enable them in Android Settings → Apps → King of Home → Notifications.' : 'Allow them so reminders can reach you.'}</div></div>
-            {perm === 'prompt' && <button className="btn sm" onClick={async () => setPerm((await requestNotificationPermission()) ? 'granted' : 'denied')}>Allow</button>}
+            {perm === 'prompt' && <button className="btn sm" onClick={async () => { setProfile({ notifAsked: true }); setPerm((await enableReminders(d)) ? 'granted' : 'denied'); }}>Allow</button>}
           </div>
         ) : null}
         <Row title="All reminders" sub={r.enabled ? `${plan.length} scheduled` : 'Paused'}><Switch on={r.enabled} onChange={(enabled) => setReminders({ enabled })} label="All reminders" /></Row>
@@ -130,6 +132,10 @@ export function Settings() {
               <input className="inp" type="time" style={{ width: 124, padding: '6px 6px', fontSize: 13 }} value={r.reflection.time} onChange={(e) => setReminders({ reflection: { ...r.reflection, time: e.target.value } })} />
               <Switch on={r.reflection.on} onChange={(on) => setReminders({ reflection: { ...r.reflection, on } })} label="Evening reflection" />
             </Row>
+            <Row title="🔥 Streak saver" sub="An evening nudge listing what’s still left today — only if something is">
+              <input className="inp" type="time" style={{ width: 124, padding: '6px 6px', fontSize: 13 }} value={r.streakSaver.time} onChange={(e) => setReminders({ streakSaver: { ...r.streakSaver, time: e.target.value } })} />
+              <Switch on={r.streakSaver.on} onChange={(on) => setReminders({ streakSaver: { ...r.streakSaver, on } })} label="Streak saver" />
+            </Row>
             <Row title="📋 Weekly check-in">
               <select className="inp" style={{ width: 82, padding: '6px 4px' }} value={r.weekly.weekday} onChange={(e) => setReminders({ weekly: { ...r.weekly, weekday: Number(e.target.value) } })}>
                 {DAY_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
@@ -141,7 +147,18 @@ export function Settings() {
             <Row title="📅 Calendar reminders" sub="For events and tasks you’ve set a reminder on"><Switch on={r.events} onChange={(events) => setReminders({ events })} label="Calendar reminders" /></Row>
             <Row title="📌 Pinned habit reminders" sub="For pinned habits with a reminder time"><Switch on={r.love} onChange={(love) => setReminders({ love })} label="Pinned habit reminders" /></Row>
             <Row title="🌀 Growth reminders" sub="Practice reminders and task due dates"><Switch on={r.growth} onChange={(growth) => setReminders({ growth })} label="Growth reminders" /></Row>
-            <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setListOpen(true)}>See all {plan.length} reminders</button>
+            {exact === 'denied' && perm === 'granted' && (
+              <div className="row card soft" style={{ marginTop: 10 }}>
+                <div className="grow small"><b>Reminders may arrive a few minutes late.</b><div className="tiny muted">Allow “Alarms & reminders” so they ring right on time.</div></div>
+                <button className="btn sm" onClick={async () => { await openExactAlarmSettings(); setExact(await exactAlarmStatus()); }}>Fix</button>
+              </div>
+            )}
+            <div className="row" style={{ gap: 8, marginTop: 10 }}>
+              <button className="btn ghost grow" onClick={() => setListOpen(true)}>See all {plan.length}</button>
+              {remindersSupported() && perm === 'granted' && (
+                <button className="btn ghost grow" onClick={async () => toast((await sendTestNotification()) ? 'Test notification in a few seconds… 🔔' : 'Notifications are off', 'good')}>🔔 Send a test</button>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -213,11 +230,24 @@ export function Settings() {
 }
 
 export function Onboarding() {
-  const avatar = useData((d) => d.profile.avatar);
+  const data = useData((d) => d);
+  const avatar = data.profile.avatar;
   const { setProfile, setAvatar } = useStore();
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [a, setA] = useState(avatar);
+  if (step === 2)
+    return (
+      <div className="onboard">
+        <div style={{ fontSize: 64 }} className="float">🔔</div>
+        <div style={{ fontFamily: 'var(--brand)', fontSize: 30 }}>Stay on track</div>
+        <div style={{ maxWidth: 320, lineHeight: 1.55, opacity: 0.95 }}>
+          King of Home can remind you to check in, nudge you at chore time, and warn you in the evening before a streak breaks. It never pings you about things you’ve already done.
+        </div>
+        <button className="btn" onClick={async () => { await enableReminders(data); setProfile({ notifAsked: true, onboarded: true }); }}>Turn on reminders</button>
+        <button style={{ color: '#fff', opacity: 0.85, fontWeight: 800, padding: 10 }} onClick={() => setProfile({ notifAsked: true, onboarded: true })}>Maybe later</button>
+      </div>
+    );
   if (step === 0)
     return (
       <div className="onboard">
@@ -233,8 +263,30 @@ export function Onboarding() {
       <div className="sheet" style={{ maxHeight: '100%', borderRadius: 0, paddingTop: 'calc(env(safe-area-inset-top) + 16px)' }}>
         <h2 className="center">Make your avatar ✨</h2>
         <AvatarBuilder value={a} onChange={setA} />
-        <button className="btn block" style={{ marginTop: 14 }} onClick={() => { setAvatar(a); setProfile({ onboarded: true }); }}>Enter the castle 👑</button>
+        <button className="btn block" style={{ marginTop: 14 }} onClick={() => { setAvatar(a); if (remindersSupported()) setStep(2); else setProfile({ onboarded: true }); }}>Next ➜</button>
       </div>
+    </div>
+  );
+}
+
+/** Card on Today asking (once) to turn on reminders, for people who skipped it during setup. */
+export function ReminderPrompt() {
+  const d = useData((x) => x);
+  const setProfile = useStore((s) => s.setProfile);
+  const [perm, setPerm] = useState<'granted' | 'denied' | 'prompt' | null>(null);
+  useEffect(() => {
+    notificationPermission().then(setPerm);
+  }, []);
+  if (!remindersSupported() || perm !== 'prompt' || d.profile.notifAsked) return null;
+  return (
+    <div className="card row" style={{ background: 'var(--card)' }}>
+      <span style={{ fontSize: 28 }}>🔔</span>
+      <div className="grow">
+        <div className="bold small">Turn on reminders?</div>
+        <div className="tiny muted">Check-in, chore-time and streak-saver nudges.</div>
+      </div>
+      <button className="btn sm" onClick={async () => { setProfile({ notifAsked: true }); setPerm((await enableReminders(d)) ? 'granted' : 'denied'); }}>Allow</button>
+      <button className="tiny muted" style={{ padding: 6 }} aria-label="Not now" onClick={() => setProfile({ notifAsked: true })}>✕</button>
     </div>
   );
 }

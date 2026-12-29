@@ -77,7 +77,9 @@ describe('reminders', () => {
     d.growth.tasks = [{ id: 't', text: 'Call', urgency: 'high', due: '2026-11-20', notif: true, notifTime: '10:00', linkedFeedback: null, done: false, doneAt: null, createdAt: 0 }];
     const plan = planReminders(d, mon);
     const keys = plan.map((p) => p.key);
-    expect(keys).toEqual(expect.arrayContaining(['daily:checkin', 'daily:reflect', 'daily:weekly', 'practice:f', 'task:t']));
+    // Daily ones are per-day; at noon on Mon 16th, today's 8:00 check-in has passed so the first is the 17th.
+    expect(keys).toEqual(expect.arrayContaining(['daily:checkin:2026-11-17', 'daily:reflect:2026-11-16', 'daily:saver:2026-11-16', 'daily:weekly', 'practice:f', 'task:t']));
+    expect(keys).not.toContain('daily:checkin:2026-11-16');
     // Chores get one alarm per real occurrence: Sat 21 & Sun 22 Nov at 11:30, never chore b.
     expect(keys).toEqual(expect.arrayContaining(['chore:a:2026-11-21', 'chore:a:2026-11-22']));
     expect(keys.some((k) => k.startsWith('chore:b'))).toBe(false);

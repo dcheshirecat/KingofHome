@@ -8,14 +8,16 @@ import { levelInfo } from '../lib/rules';
 import { uid, useData, useStore } from '../store/store';
 import { useUI } from '../store/ui';
 import type { Pet, Reward } from '../store/types';
+import { StreaksPage } from './Streaks';
 
 export function Rewards() {
-  const sub = useUI((s) => s.sub.rewards) as 'egg' | 'pets' | 'vault' | 'badges';
+  const sub = useUI((s) => s.sub.rewards) as 'streaks' | 'egg' | 'pets' | 'vault' | 'badges';
   const setSub = useUI((s) => s.setSub);
   const pending = useData((d) => d.pets.pending.length);
   return (
     <>
-      <Seg value={sub} onChange={(v) => setSub('rewards', v)} options={[['egg', pending ? `🥚 Egg (${pending})` : '🥚 Egg'], ['pets', '🐾 Pets'], ['vault', '🎁 Vault'], ['badges', '🏆 Badges']]} />
+      <Seg value={sub} onChange={(v) => setSub('rewards', v)} options={[['streaks', '🔥 Streaks'], ['egg', pending ? `🥚 Egg (${pending})` : '🥚 Egg'], ['pets', '🐾 Pets'], ['vault', '🎁 Vault'], ['badges', '🏆 Badges']]} />
+      {sub === 'streaks' && <StreaksPage />}
       {sub === 'egg' && <Egg />}
       {sub === 'pets' && <Pets />}
       {sub === 'vault' && <Vault />}

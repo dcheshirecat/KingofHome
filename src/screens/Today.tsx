@@ -9,6 +9,8 @@ import { useUI } from '../store/ui';
 import type { CalEvent, Chore } from '../store/types';
 import { AddToDay, ChoreDayMenu, EventEditor, EventRow, UpcomingEvents } from './Calendar';
 import { ChoreRow } from './Chores';
+import { StreakStrip } from './Streaks';
+import { ReminderPrompt } from './Settings';
 import { GrowthTaskRow, PromiseRow } from './Growth';
 import { CheckInForm, JournalForm, MomentForm, TaskDetail, TaskForm } from './GrowthForms';
 import { LoveRow, PinnedRow, ScheduleRow } from './Love';
@@ -57,6 +59,8 @@ export function Today() {
 
   return (
     <>
+      <ReminderPrompt />
+      <StreakStrip />
       {d.pets.pending.length > 0 && (
         <button className="card row" style={{ width: '100%', background: 'linear-gradient(135deg,#fff3c4,#ffd6ec)', borderColor: '#f2c14e', color: '#3a2600' }} onClick={() => go('rewards', 'egg')}>
           <span className="wobble" style={{ fontSize: 30 }}>🥚</span>

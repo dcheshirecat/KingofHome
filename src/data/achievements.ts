@@ -1,5 +1,6 @@
 import { FOCUS_CATS } from './catalog';
 import { journalStreak, levelInfo } from '../lib/rules';
+import { computeStreak } from '../lib/streaks';
 import type { AppData } from '../store/types';
 
 export interface Achievement {
@@ -30,6 +31,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'lv5', icon: '🌟', title: 'Rising Star', desc: 'Reach level 5', area: 'royal', check: (d) => levelInfo(d.progress.xp).lvl >= 5 },
   { id: 'lv8', icon: '👑', title: 'Long Live the King', desc: 'Reach level 8', area: 'royal', check: (d) => levelInfo(d.progress.xp).lvl >= 8 },
   { id: 'treat', icon: '🎁', title: 'Treat Yourself', desc: 'Redeem your first reward', area: 'royal', check: (d) => d.progress.redeemCount >= 1 },
+  { id: 'chorestreak7', icon: '🧹', title: 'Spotless Week', desc: 'All chores done 7 days in a row', area: 'home', check: (d) => computeStreak(d, 'chores').best >= 7, progress: (d) => p(computeStreak(d, 'chores').current, 7) },
+  { id: 'lovestreak7', icon: '💕', title: 'Love Every Day', desc: 'An act of love 7 days in a row', area: 'love', check: (d) => computeStreak(d, 'love').best >= 7, progress: (d) => p(computeStreak(d, 'love').current, 7) },
   // Home
   { id: 'chore1', icon: '🧹', title: 'Broom Bearer', desc: 'Complete your first chore', area: 'home', check: (d) => choresDone(d) >= 1 },
   { id: 'chore25', icon: '🧽', title: 'Clean Machine', desc: 'Complete 25 chores', area: 'home', check: (d) => choresDone(d) >= 25, progress: (d) => p(choresDone(d), 25) },
